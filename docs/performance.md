@@ -1,0 +1,24 @@
+# Performance notes
+
+## The unit
+
+MLUPS: million lattice-node updates per second, counting all nodes of the grid. It is the usual unit
+for this kind of solver and it does not depend on the grid size, which makes kernels and grids
+comparable.
+
+## The ladder
+
+Each rung changes one thing. `lbm kernels` lists the ones available on a machine.
+
+| Kernel | What changed from the one before |
+|---|---|
+| `legacy` | The baseline: array of structures, a streaming pass and a collision pass, neighbour by modulo, wall by `if`. Plain C, `-O2`. |
+| `two-pass` | Structure of arrays; halo and links instead of modulo and `if`. Still two passes over memory. Vectorization off. |
+| `fused` | Pull and collide in one pass. Vectorization off. |
+| `auto-generic` | The same source as `fused`, compiler vectorization on. |
+| `auto` | The collision rewritten with nine named scalars, one row per call, so that the compiler vectorizes across nodes. |
+| `avx2` | AVX2 intrinsics: 4 doubles (8 floats) per instruction. |
+| `avx512` | AVX-512 intrinsics: 8 doubles (16 floats). |
+| `avx512-nt` | AVX-512 with streaming stores, which write a cache line without reading it first. |
+
+Every kernel can also run with two threads (rows are split between them) and in single precision.
