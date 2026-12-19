@@ -305,3 +305,29 @@ here says how the code scales beyond that.
 * **First-order forcing, weakly compressible.** Fine for the low speeds here; see finding 7.
 * **The baseline is one person's idea of a first version.** A different naive code would give a
   different "times faster". The absolute numbers are the more durable result.
+
+## What was not run
+
+* Anything on a GPU, and the CUDA compiler on `cuda/lbm_kernel.cu`.
+* The GitHub Actions workflow.
+* Any machine other than this one: no ARM, no AMD, no other compiler. The build leaves the AVX kernels
+  out on other architectures, but that path was not exercised.
+* More than two threads, or grids larger than 2048 x 2048.
+* Hardware performance counters (`perf` was not available): cache misses are inferred from timing, not
+  measured.
+
+## Reproducing the results
+
+```bash
+make build
+make results        # about 15 minutes on two cores; the benchmark sweep is nine of them
+```
+
+| File | Written by |
+|---|---|
+| `results/equivalence.json` | `experiments/exp_equivalence.py` |
+| `results/validation.json`, `results/figures/cavity_speed.png`, `cylinder_vorticity.png` | `experiments/exp_validation.py` |
+| `results/performance.json` | `experiments/exp_performance.py` (`--reuse` re-analyses the last sweep) |
+| the four charts in `results/figures/` | `scripts/report.py` |
+
+The physics and equivalence results repeat exactly. The timings will not.
