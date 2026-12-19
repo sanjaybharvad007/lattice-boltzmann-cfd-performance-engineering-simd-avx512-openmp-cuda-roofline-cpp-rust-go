@@ -13,3 +13,20 @@ because the plan for it is specific enough to be checked.
 * **Branch-free interior.** Walls are handled by writing reflected populations into solid nodes before
   the main kernel runs, so the main kernel has no `if` on the node type. On a GPU that keeps all threads
   of a warp doing the same thing.
+
+## What would have to be verified on a device
+
+1. That it compiles. Template kernels with eighteen pointer arguments are legal CUDA, but I have not
+   seen a compiler accept this file.
+2. That a run matches a CPU run. `fieldtool diff cpu.field gpu.field` gives the largest differences.
+   Bit-for-bit equality is not expected: the device compiler may contract `a * b + c` into a fused
+   multiply-add unless told not to (`-fmad=false`).
+3. The halo kernel's corner handling, which is written differently from the CPU code (see the comment
+   in the file).
+4. Performance against the bound in `docs/performance.md`, and the single- against double-precision
+   ratio, which on the CPU is close to the ratio of bytes moved.
+
+## What is deliberately not there
+
+Host code to allocate device memory, copy a case over, and call `device_step` in a loop. Writing it
+without being able to run it would only add more unverified lines.
