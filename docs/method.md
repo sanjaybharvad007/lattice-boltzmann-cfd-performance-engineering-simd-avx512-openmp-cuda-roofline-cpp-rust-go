@@ -64,3 +64,26 @@ force step earlier: `u - g/2`.
 
 The link pass, the halo and the reset touch only boundaries. The main loop is nine loads from shifted
 positions in nine arrays, the collision, nine stores.
+
+## Files
+
+Both formats are one line of text followed by raw little-endian arrays, row by row from y = 0.
+
+    LBMCASE1 nx ny tau gx gy
+        solid (1 byte per node), wall_ux, wall_uy, rho, ux, uy (8-byte floats)
+
+    LBMFIELD1 nx ny steps
+        rho, ux, uy (8-byte floats)
+
+A case file is the whole problem: geometry, wall velocities, initial state, viscosity and force. The
+Python package writes it and every solver reads it, so all of them start from the same bytes. In a
+field file solid nodes have density 1 and velocity 0.
+
+## The test problems
+
+| Case | Geometry | Checked against |
+|---|---|---|
+| Taylor-Green vortex | periodic box, no walls | exact: kinetic energy decays as exp(-4 nu k^2 t), k = 2 pi / n |
+| Channel | two walls, periodic along the flow, body force | exact: a parabola with peak g H^2 / (8 nu) |
+| Lid-driven cavity | closed box, top wall moving | Ghia, Ghia and Shin (1982), Reynolds number 100 |
+| Cylinder in a channel | as the channel, with a round obstacle | nothing: used for a picture and for timing |
