@@ -159,3 +159,31 @@ Million node updates per second, double precision, median of five runs:
 The layout change and the removal of branches are worth 2.5 to 3.3 times before any vector instruction
 is used. Vectorization is worth another 3.4 to 4.2 times in cache and 2 times out of it, where memory,
 not arithmetic, is the limit.
+
+### 2. Every kernel computes the same bits
+
+| Case | Grid | Runs identical to NumPy | Baseline C differs by | Single precision differs by |
+|---|---|---|---|---|
+| Taylor-Green vortex | 200 x 200 | 14 of 14 | 6.9e-18 | 1.4e-5 |
+| Lid-driven cavity | 201 x 201 | 14 of 14 | 1.4e-17 | 1.3e-5 |
+| Channel | 301 x 99 | 14 of 14 | 2.2e-19 | 1.3e-5 |
+| Cylinder in a channel | 403 x 131 | 14 of 14 | 1.1e-19 | 1.9e-5 |
+
+Seven kernels with one and two threads, 1,000 steps each. The grids are odd-sized on purpose, so that
+rows are not a multiple of any vector width and the scalar head and tail of the SIMD loops are
+exercised. The single-precision kernels are also identical to each other. The baseline is compiled
+separately without the contraction flag and differs in the last bit or two.
+
+### 3. The compiler needed two changes to the source before it vectorized the loop
+
+Turning vectorization on for the fused loop made it **30% slower** (33.0 against 46.9 at 128 x 128).
+GCC's report says why: it could not vectorize the loop over nodes, and instead vectorized inside one
+node, across the nine directions.
+
+The loop vectorizes across nodes only when (1) the nine populations are named scalars rather than a
+small array, and (2) the row loop is its own function taking the eighteen row pointers as `restrict`
+parameters. With only the first change the report reads "complicated access pattern" and the speed
+does not move. With both, the compiler's code runs at 162 million updates per second, level with the
+hand-written AVX2 kernel (150), and in the same bits.
+
+Both versions are kept as kernels so the difference stays measurable.
