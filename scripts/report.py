@@ -53,3 +53,83 @@ def ladder() -> None:
     ax.tick_params(axis="y", length=0)
     fig.savefig(FIGURES / "ladder.png")
     plt.close(fig)
+
+
+def sizes() -> None:
+    data = load("performance")
+    names = {"avx512": ("AVX-512", BLUE), "avx512-nt": ("AVX-512, streaming stores", ORANGE), "auto": ("compiler-vectorized", AQUA), "fused": ("scalar", YELLOW)}
+    fig, ax = plt.subplots(figsize=(7.4, 4.0))
+    for kernel, (label, color) in names.items():
+        rows = sorted((r for r in data["ladder"] if r["kernel"] == kernel and r["precision"] == "double" and r["threads"] == 1), key=lambda r: r["nx"])
+        if rows:
+            ax.plot([r["nx"] for r in rows], [r["mlups"] for r in rows], color=color, linewidth=2, marker="o", markersize=6,
+                    markeredgecolor="white", markeredgewidth=1.5, label=label)
+    ax.set_xscale("log", base=2)
+    ax.set_xticks(data["sizes"])
+    ax.set_xticklabels([str(n) for n in data["sizes"]])
+    ax.set_ylim(0, None)
+    ax.set_title("Speed against grid size, one thread, double precision", loc="left", color=INK, fontsize=11, pad=10)
+    ax.set_xlabel("grid points per side")
+    ax.set_ylabel("million node updates per second")
+    ax.grid(axis="y", color=GRID, linewidth=0.8)
+    ax.set_axisbelow(True)
+    legend = ax.legend(loc="upper right", frameon=False, fontsize=9)
+    plt.setp(legend.get_texts(), color=INK)
+    fig.savefig(FIGURES / "sizes.png")
+    plt.close(fig)
+
+
+def cavity() -> None:
+    from pylbm import fields, validate
+
+    data = load("validation")
+    row = data["cavity"][1]
+    fig, ax = plt.subplots(figsize=(5.6, 4.6))
+    path = ROOT / "artifacts" / f"cavity{row['cells_across'] + 2}.field"
+    if path.exists():
+        y, u = validate.cavity_centreline(fields.read_field(path), 0.1)
+        ax.plot(u, y, color=BLUE, linewidth=2, label=f"this solver, {row['cells_across']} cells across")
+    else:      # the field is not kept in the repository: fall back to the points saved with the results
+        ax.plot(row["ours"], row["y"], color=BLUE, linewidth=2, label=f"this solver, {row['cells_across']} cells across")
+    ax.plot(validate.GHIA_RE100_U, validate.GHIA_RE100_Y, linestyle="none", marker="o", markersize=7, markerfacecolor="white",
+            markeredgecolor=ORANGE, markeredgewidth=1.8, label="Ghia, Ghia and Shin (1982)")
+    ax.set_title("Lid-driven cavity, Reynolds number 100", loc="left", color=INK, fontsize=11, pad=10)
+    ax.set_xlabel("horizontal velocity on the vertical centre line, as a fraction of the lid speed")
+    ax.set_ylabel("height, as a fraction of the box")
+    ax.grid(color=GRID, linewidth=0.8)
+    ax.set_axisbelow(True)
+    legend = ax.legend(loc="lower right", frameon=False, fontsize=9)
+    plt.setp(legend.get_texts(), color=INK)
+    fig.savefig(FIGURES / "cavity_profile.png")
+    plt.close(fig)
+
+
+def convergence() -> None:
+    rows = [r for r in load("validation")["taylor_green"] if r["viscosity"] == 0.02]
+    fig, ax = plt.subplots(figsize=(6.4, 4.0))
+    for precision, color, label in (("double", BLUE, "double precision"), ("float", ORANGE, "single precision")):
+        mine = sorted((r for r in rows if r["precision"] == precision), key=lambda r: r["n"])
+        ax.plot([r["n"] for r in mine], [abs(r["relative_error"]) for r in mine], color=color, linewidth=2, marker="o", markersize=6,
+                markeredgecolor="white", markeredgewidth=1.5, label=label)
+    ax.set_xscale("log", base=2)
+    ax.set_yscale("log")
+    ax.set_xticks([32, 64, 128, 256])
+    ax.set_xticklabels(["32", "64", "128", "256"])
+    ax.set_title("Error in the decay rate of a vortex array (viscosity 0.02)", loc="left", color=INK, fontsize=11, pad=10)
+    ax.set_xlabel("grid points per side")
+    ax.set_ylabel("relative error of the measured viscosity")
+    ax.grid(axis="y", color=GRID, linewidth=0.8)
+    ax.set_axisbelow(True)
+    legend = ax.legend(loc="center left", frameon=False, fontsize=9)
+    plt.setp(legend.get_texts(), color=INK)
+    fig.savefig(FIGURES / "convergence.png")
+    plt.close(fig)
+
+
+if __name__ == "__main__":
+    FIGURES.mkdir(parents=True, exist_ok=True)
+    ladder()
+    sizes()
+    cavity()
+    convergence()
+    print("wrote", ", ".join(sorted(p.name for p in FIGURES.glob("*.png"))))
