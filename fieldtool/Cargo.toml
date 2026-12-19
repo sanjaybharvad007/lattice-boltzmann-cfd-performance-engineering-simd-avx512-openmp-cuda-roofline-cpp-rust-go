@@ -1,0 +1,9 @@
+[package]
+name = "fieldtool"
+version = "1.0.0"
+edition = "2021"
+description = "Reads the solver's field files: statistics, comparison, vorticity, PNG pictures."
+license = "MIT"
+
+[profile.release]
+opt-level = 3
