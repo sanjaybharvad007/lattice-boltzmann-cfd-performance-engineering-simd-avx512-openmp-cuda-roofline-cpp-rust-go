@@ -36,3 +36,31 @@ A solid node reflects: a population that would stream into a wall comes back alo
 direction ("halfway bounce-back": the wall is effectively halfway between the last fluid node and the
 first solid node). If the wall moves with velocity u_w, the reflected population gains
 `6 w_i c_i.u_w`. That is how the lid of the cavity drives the flow.
+
+## One time step, as implemented
+
+The stored state is the populations after collision. A step for the node at x:
+
+1. **Pull.** For each direction i, take f_i from the node at x - c_i. If that node is solid, take
+   instead the node's own f of the opposite direction, plus the moving-wall term.
+2. **Collide** the nine pulled values and add the force.
+
+All implementations do exactly this, with the arithmetic in the same order, which is why their results
+can be compared bit for bit. Solid nodes hold fluid at rest (f_i = w_i) and take no part.
+
+The reported velocity is that of the stored state. With a body force the physical velocity is half a
+force step earlier: `u - g/2`.
+
+## How the fast kernels get rid of the branch
+
+"If that node is solid" in the inner loop defeats vectorization. The C++ solver removes it:
+
+* Every array has a one-cell **halo** that is refreshed with the opposite edge before each step, so the
+  periodic wrap-around needs no modulo.
+* Before each step, for every (solid node, direction) pair that some fluid node will pull from (a
+  **link**), the reflected value is written *into the solid node*. The main loop then pulls from x - c_i
+  unconditionally, for all nodes, fluid or solid.
+* After the main loop the solid nodes are put back to rest.
+
+The link pass, the halo and the reset touch only boundaries. The main loop is nine loads from shifted
+positions in nine arrays, the collision, nine stores.
