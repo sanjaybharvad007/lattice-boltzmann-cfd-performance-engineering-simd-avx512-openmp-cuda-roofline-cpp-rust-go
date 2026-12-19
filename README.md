@@ -73,3 +73,41 @@ AVX-512 kernel and drawn by the Rust tool.*
 | GitHub Actions | `.github/workflows/ci.yml` | **written, never run** |
 
 Six languages have code that ran: C, C++, Python, Rust, Go and SQL.
+
+## Quick start
+
+Needs GCC (or another compiler with OpenMP), Rust, Go 1.22 or later and Python 3.11 or later. On a
+machine that is not x86-64 the AVX kernels are left out and the rest builds.
+
+```bash
+pip install -r requirements.txt
+make build
+make test     # 58 tests in four languages
+make demo
+```
+
+The demo solves one cavity five ways and checks the result:
+
+```text
+solver                        seconds    MLUPS
+legacy (plain C)                37.19     18.2
+fused (scalar C++)              14.50     46.6
+avx512                           3.45    196.2
+avx512, 2 threads                2.39    282.7
+avx512, 2 threads, float         1.35    501.1
+
+largest difference from the scalar C++ result (fieldtool diff):
+  legacy (plain C)             1.39e-17
+  avx512                       0
+  avx512, 2 threads            0
+  avx512, 2 threads, float     0.000322
+```
+
+By hand:
+
+```bash
+python3 -c "from pylbm import cases; cases.cavity(258, 100).write('cavity.case')"
+build/lbm kernels
+build/lbm run cavity.case out.field --steps 20000 --kernel avx512 --threads 2
+fieldtool/target/release/fieldtool png out.field speed.png --case cavity.case
+```
