@@ -31,3 +31,19 @@ register and overloads `+ - * /`; the CUDA file includes the same header. The bu
 `-ffp-contract=off`, so no backend may fuse a multiply and an add, and the operations are written in
 one fixed order. The result is that all CPU kernels produce identical bits, which turns "is the
 optimized kernel still right?" into a byte comparison.
+
+## What the compiler would and would not vectorize
+
+The `auto-generic` kernel is the lesson of this project. Its loop over the nodes of a row calls the
+shared template, which keeps the nine populations in a small array. GCC 13 reports that it cannot
+vectorize that loop and instead vectorizes *inside* one node, across the nine directions. That is
+legal and slower than not vectorizing at all.
+
+Two changes were needed before the compiler vectorized across nodes, and neither alone was enough:
+
+1. nine named scalars instead of an array of nine;
+2. the row loop in its own function with the eighteen row pointers as `restrict` parameters. With the
+   pointers computed inside the caller's loop over rows, the vectorizer gave up with "complicated
+   access pattern".
+
+`-fopt-info-vec-optimized` and `-fopt-info-vec-missed` are how this was found.
