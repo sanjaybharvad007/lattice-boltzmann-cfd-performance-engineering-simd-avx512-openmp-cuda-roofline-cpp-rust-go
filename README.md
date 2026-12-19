@@ -261,3 +261,47 @@ steps, and round-off accumulates. Mass, conserved to 12 digits in double precisi
   The difference stops shrinking at half a percent. Part of that is the comparison itself: the
   reference values are given to five digits at 17 heights and I interpolate between my nodes; part is
   that this solver is weakly compressible and the reference is not.
+
+### 8. Two threads
+
+On the largest grid two threads gave 1.96 to 1.98 times the speed for the scalar, compiler-vectorized
+and AVX-512 kernels, which is what one expects when each thread brings its own share of memory
+bandwidth. The AVX2 kernel measured 1.7 times and the streaming-store kernel 1.2 times, both with a
+large spread between runs. In cache at 128 x 128 it was 1.5 to 1.9 times. Two threads is all this machine has; nothing
+here says how the code scales beyond that.
+
+## What did not work
+
+* **Trusting the compiler flag** (finding 3).
+* **STREAM's triad as the bandwidth.** The first bound came from it and the kernels beat the "bound" by
+  up to 38%. Triad's own stores read their destination first, and STREAM's arithmetic does not count
+  those bytes.
+* **One bandwidth measurement.** On this shared machine it came out anywhere between 17.8 and 24.7 GB/s
+  on one thread. The bound uses the best of three, and should be read as approximate.
+* **The bound for single precision.** The machine reports a 504 MiB level-3 cache; the largest grid's
+  two copies are 302 MB in single precision, so that case is not memory-bound and no bound is quoted.
+* **A vortex street for the cover picture.** The cylinder case was meant to shed vortices. The obstacle
+  slows the flow so much that the Reynolds number reached is 34, below the 47 or so where shedding
+  starts, and the wake is steady (`results/figures/cylinder_vorticity.png`). Raising it would need a
+  relaxation time too close to one half for this collision model, so I left the picture as it is.
+* **A fit over unequal intervals** made the viscosity look 1% wrong at every resolution; see the
+  changelog.
+
+## Limitations
+
+* **No GPU result.** The CUDA file is a plan in code. It has not been compiled, and the CPU numbers
+  say nothing about what a GPU would do.
+* **Two cores, one shared virtual machine.** Run-to-run spread was anywhere from 1% to 68% of the median depending
+  on the configuration (it is recorded per row in `results/performance.json`). Differences smaller
+  than about 20% between kernels should not be relied on; the AVX2 and AVX-512 kernels, for instance,
+  are not distinguishable on the largest grid.
+* **Two dimensions, the simplest collision model.** Production solvers are three-dimensional (19 or 27
+  directions, so more memory traffic per node) and use collision models that stay stable at lower
+  viscosity.
+* **Two copies of the lattice.** In-place schemes that halve the memory traffic exist and are not
+  implemented; on a memory-bound grid they are the next thing to try.
+* **The solid nodes are updated too.** Keeping the loop branch-free means doing arithmetic on wall
+  nodes and discarding it. Cheap for these geometries; wasteful for one that is mostly solid.
+* **First-order forcing, weakly compressible.** Fine for the low speeds here; see finding 7.
+* **The baseline is one person's idea of a first version.** A different naive code would give a
+  different "times faster". The absolute numbers are the more durable result.
