@@ -36,3 +36,40 @@ AVX-512 kernel and drawn by the Rust tool.*
 | Do streaming stores help? | 1.5 times faster on the largest grid, 2.4 times slower on a grid that fits in cache |
 | How close to the memory limit? | 75% to 88% of the bandwidth bound on the largest grid, except streaming stores with two threads (52%) |
 | What does single precision cost in accuracy? | nothing visible up to 64 points per side; at 256 the vortex decay rate is off by 1% and mass drifts by 6e-4 |
+
+## Contents
+
+1. [Technologies](#technologies)
+2. [Quick start](#quick-start)
+3. [How it works](#how-it-works)
+4. [Findings](#findings)
+5. [What did not work](#what-did-not-work)
+6. [Limitations](#limitations)
+7. [What was not run](#what-was-not-run)
+8. [Reproducing the results](#reproducing-the-results)
+9. [Layout](#layout)
+10. [Testing](#testing)
+11. [References](#references)
+
+## Technologies
+
+| Technology | Where | Run here? |
+|---|---|---|
+| C99 | `legacy/`: the baseline solver | yes |
+| C++17 templates | `solver/`: lattice, kernels, command-line program | yes |
+| AVX2 and AVX-512 intrinsics | `solver/kernels_avx2.cpp`, `kernels_avx512.cpp` | yes |
+| Streaming (non-temporal) stores | `avx512-nt` kernel, bandwidth measurement | yes |
+| OpenMP | row-parallel kernels, first-touch allocation | yes (2 threads) |
+| GCC vectorization reports | how the `auto` kernel was made to vectorize | yes |
+| Python, NumPy | `pylbm/`: reference solver, cases, validation | yes |
+| Rust | `fieldtool/`: field statistics, comparison, PNG writer with its own CRC-32 and Adler-32 | yes |
+| Go | `sweep/`: benchmark runner | yes |
+| SQL on DuckDB | `sql/bench.sql`: medians, ladder, scaling | yes |
+| Lattice Boltzmann method (D2Q9, BGK, halfway bounce-back) | every solver | yes |
+| Memory-bandwidth (roofline) bound | `lbm stream`, `docs/performance.md` | yes |
+| pytest, `cargo test`, `go test` | test suites | yes |
+| Matplotlib, Make | charts, build | yes |
+| CUDA | `cuda/lbm_kernel.cu` | **written, never compiled or run** |
+| GitHub Actions | `.github/workflows/ci.yml` | **written, never run** |
+
+Six languages have code that ran: C, C++, Python, Rust, Go and SQL.
