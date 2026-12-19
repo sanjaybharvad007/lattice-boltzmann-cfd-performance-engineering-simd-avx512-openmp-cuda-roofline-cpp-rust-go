@@ -21,3 +21,37 @@ def fitted_viscosity(energy: list[float], every: int, n: int, skip: int = 2) -> 
     slope = np.polyfit(t[skip:], np.log(np.asarray(energy)[skip:]), 1)[0]
     k = 2 * np.pi / n
     return float(-slope / (4 * k * k))
+
+
+def channel_profile(field: Field, gx: float) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """(distance from the lower wall, measured velocity, exact parabola) across a channel.
+
+    The stored velocity is taken after the force has been added; the physical velocity is half a force
+    step back. The walls are half a cell inside the solid rows.
+    """
+    ny = field.ux.shape[0]
+    width = ny - 2
+    y = np.arange(1, ny - 1) - 0.5
+    measured = field.ux[1:-1, 0] - gx / 2
+    return y, measured, None if gx == 0 else y * (width - y)
+
+
+def cavity_centreline(field: Field, u_lid: float) -> tuple[np.ndarray, np.ndarray]:
+    """(height as a fraction of the box, u / u_lid) along the vertical centre line of a cavity."""
+    ny, nx = field.ux.shape
+    size = ny - 2
+    y = (np.arange(1, ny - 1) - 0.5) / size
+    mid = nx // 2
+    u = field.ux[1:-1, mid] if nx % 2 else 0.5 * (field.ux[1:-1, mid - 1] + field.ux[1:-1, mid])
+    return y, u / u_lid
+
+
+def compare_with_ghia(field: Field, u_lid: float) -> dict:
+    """Interpolate the centre-line profile at Ghia's interior heights and report the differences."""
+    y, u = cavity_centreline(field, u_lid)
+    inside = slice(1, -1)                    # the first and last entries are the walls themselves
+    ours = np.interp(GHIA_RE100_Y[inside], y, u)
+    difference = ours - GHIA_RE100_U[inside]
+    return {"y": GHIA_RE100_Y[inside].tolist(), "ghia": GHIA_RE100_U[inside].tolist(), "ours": [round(float(v), 5) for v in ours],
+            "max_abs_difference": float(np.abs(difference).max()), "rms_difference": float(np.sqrt((difference ** 2).mean())),
+            "minimum_u": float(u.min()), "height_of_minimum": float(y[u.argmin()])}
