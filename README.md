@@ -187,3 +187,48 @@ does not move. With both, the compiler's code runs at 162 million updates per se
 hand-written AVX2 kernel (150), and in the same bits.
 
 Both versions are kept as kernels so the difference stays measurable.
+
+### 4. Streaming stores: a win out of cache, a loss in it
+
+![Speed against grid size](results/figures/sizes.png)
+
+A normal store to a cache line that is not in cache reads the line first. A streaming store does not,
+so a third of the memory traffic disappears: on the 2048 x 2048 grid, 129 against 87 million updates
+per second. On a grid that fits in cache the same store forces every result out to memory and back:
+84 against 199 at 128 x 128. The lines cross between 512 and 1024 points per side. A production code
+would pick the store by grid size.
+
+### 5. Against the memory bound
+
+On the largest grid, per update, 216 bytes move with ordinary stores and 144 with streaming stores
+(double precision). Bandwidth measured with a streaming copy: 24.7 GB/s on one thread, 42.4 GB/s on two.
+
+| Kernel | Threads | Bound | Measured | Fraction |
+|---|---|---|---|---|
+| `avx512` | 1 | 114.5 | 87.2 | 76% |
+| `avx512-nt` | 1 | 171.8 | 129.0 | 75% |
+| `avx512` | 2 | 196.1 | 171.6 | 88% |
+| `avx512-nt` | 2 | 294.2 | 153.8 | 52% |
+
+Three of four are within a quarter of what the memory system allows, so further work on the arithmetic
+would buy little on this grid. The fourth is the odd one: streaming stores gained nothing from the
+second thread here (154 against 129), and its five runs spread by 60% of the median. I do not have an
+explanation that I have tested; it may be the machine as much as the code.
+
+### 6. Single precision: twice the speed, until the grid gets large
+
+Half the bytes per node gives about twice the speed wherever memory is the limit (215 against 87 at
+2048 x 2048, one thread). The accuracy cost shows in the vortex test, where the answer is known:
+
+![Error in the decay rate](results/figures/convergence.png)
+
+| Points per side | Double: error in viscosity | Single: error in viscosity | Single: mass drift |
+|---|---|---|---|
+| 32 | 4.1e-4 | 4.2e-4 | 8e-6 |
+| 64 | 1.0e-4 | 1.5e-4 | 4e-5 |
+| 128 | 2.6e-5 | 2.9e-4 | 1.5e-4 |
+| 256 | 6.5e-6 | 1.0e-2 | 5.8e-4 |
+
+In double precision the error falls four-fold per doubling, as a second-order method should. In single
+precision it stops improving at 64 points and gets worse: finer grids mean smaller velocities and more
+steps, and round-off accumulates. Mass, conserved to 12 digits in double precision, drifts.
