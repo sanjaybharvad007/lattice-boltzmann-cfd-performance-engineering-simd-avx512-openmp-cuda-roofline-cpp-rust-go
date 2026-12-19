@@ -1,0 +1,69 @@
+{
+ "kernels": [
+  "two-pass",
+  "fused",
+  "auto-generic",
+  "auto",
+  "avx2",
+  "avx512",
+  "avx512-nt"
+ ],
+ "rows": [
+  {
+   "case": "taylor-green vortex",
+   "grid": [
+    200,
+    200
+   ],
+   "steps": 1000,
+   "double_precision_runs_compared_with_numpy": 14,
+   "identical_to_the_last_bit": 14,
+   "largest_difference_among_them": 0.0,
+   "legacy_c_largest_difference": 6.938893903907228e-18,
+   "single_precision_largest_difference": 1.4476613821701179e-05,
+   "single_precision_kernels_identical_to_each_other": true
+  },
+  {
+   "case": "lid-driven cavity",
+   "grid": [
+    201,
+    201
+   ],
+   "steps": 1000,
+   "double_precision_runs_compared_with_numpy": 14,
+   "identical_to_the_last_bit": 14,
+   "largest_difference_among_them": 0.0,
+   "legacy_c_largest_difference": 1.3877787807814457e-17,
+   "single_precision_largest_difference": 1.2721345940214235e-05,
+   "single_precision_kernels_identical_to_each_other": true
+  },
+  {
+   "case": "channel",
+   "grid": [
+    301,
+    99
+   ],
+   "steps": 1000,
+   "double_precision_runs_compared_with_numpy": 14,
+   "identical_to_the_last_bit": 14,
+   "largest_difference_among_them": 0.0,
+   "legacy_c_largest_difference": 2.168404344971009e-19,
+   "single_precision_largest_difference": 1.2652948587321688e-05,
+   "single_precision_kernels_identical_to_each_other": true
+  },
+  {
+   "case": "cylinder in a channel",
+   "grid": [
+    403,
+    131
+   ],
+   "steps": 1000,
+   "double_precision_runs_compared_with_numpy": 14,
+   "identical_to_the_last_bit": 14,
+   "largest_difference_among_them": 0.0,
+   "legacy_c_largest_difference": 1.0842021724855044e-19,
+   "single_precision_largest_difference": 1.9121167592839328e-05,
+   "single_precision_kernels_identical_to_each_other": true
+  }
+ ]
+}
