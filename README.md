@@ -111,3 +111,51 @@ build/lbm kernels
 build/lbm run cavity.case out.field --steps 20000 --kernel avx512 --threads 2
 fieldtool/target/release/fieldtool png out.field speed.png --case cavity.case
 ```
+
+## How it works
+
+[docs/method.md](docs/method.md) has the equations and the file formats;
+[docs/performance.md](docs/performance.md) the kernels and the memory bound.
+
+**The method.** Each grid node holds nine numbers: how much fluid is at rest or heading to each of its
+eight neighbours. A time step moves every number to the neighbour it is heading for and then lets the
+nine at each node relax towards a balanced state. That is all; density and velocity are sums over the
+nine. It suits this exercise because the inner loop is short, touches a lot of memory, and has an exact
+answer to be checked against.
+
+**One collision for every backend.** The relaxation is written once, as a template. The scalar kernels
+use it with `double` or `float`, the SIMD kernels with a small wrapper around a vector register, and
+the CUDA file includes the same header. With fused multiply-add disabled, every CPU kernel rounds the
+same way, so "is the fast kernel still right?" is answered by comparing bytes.
+
+**No branches in the hot loop.** Walls and the periodic edges are dealt with before the main loop
+(reflected values are written into the wall nodes, edge values into a halo), so the loop itself is nine
+loads, the collision and nine stores for every node, whatever the node is.
+
+**One case file for every solver.** Python writes the geometry, the starting state and the parameters;
+the C, C++ and NumPy solvers all read that file. They start from the same bytes.
+
+## Findings
+
+### 1. The ladder
+
+![The optimization ladder](results/figures/ladder.png)
+
+Million node updates per second, double precision, median of five runs:
+
+| Kernel | 128 x 128 (in cache) | 2048 x 2048 (not in cache) |
+|---|---|---|
+| `legacy`: plain C | 18.8 | 13.2 |
+| `two-pass`: arrays per direction, no branches | 40.2 (2.1x) | 30.1 (2.3x) |
+| `fused`: one pass | 46.9 (2.5x) | 43.1 (3.3x) |
+| `auto-generic`: compiler vectorization on, same source | 33.0 (1.8x) | 30.3 (2.3x) |
+| `auto`: loop rewritten for the compiler | 161.8 (8.6x) | 81.2 (6.2x) |
+| `avx2` | 149.6 (8.0x) | 89.6 (6.8x) |
+| `avx512` | 198.7 (10.6x) | 87.2 (6.6x) |
+| `avx512-nt`: streaming stores | 84.0 (4.5x) | 129.0 (9.8x) |
+| `avx512`, 2 threads | 307.7 (16.4x) | 171.6 (13.0x) |
+| `avx512`, single precision, 2 threads | 523.7 (27.9x) | 302.9 (23.0x) |
+
+The layout change and the removal of branches are worth 2.5 to 3.3 times before any vector instruction
+is used. Vectorization is worth another 3.4 to 4.2 times in cache and 2 times out of it, where memory,
+not arithmetic, is the limit.
