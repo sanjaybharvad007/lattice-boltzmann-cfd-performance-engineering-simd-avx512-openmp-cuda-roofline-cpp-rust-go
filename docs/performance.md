@@ -22,3 +22,12 @@ Each rung changes one thing. `lbm kernels` lists the ones available on a machine
 | `avx512-nt` | AVX-512 with streaming stores, which write a cache line without reading it first. |
 
 Every kernel can also run with two threads (rows are split between them) and in single precision.
+
+## One collision, four backends
+
+`solver/d2q9.h` holds the collision once, as a template over the value type. The scalar kernels
+instantiate it with `double` or `float`; the AVX2 and AVX-512 kernels with a small struct that wraps a
+register and overloads `+ - * /`; the CUDA file includes the same header. The build passes
+`-ffp-contract=off`, so no backend may fuse a multiply and an add, and the operations are written in
+one fixed order. The result is that all CPU kernels produce identical bits, which turns "is the
+optimized kernel still right?" into a byte comparison.
