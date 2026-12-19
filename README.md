@@ -331,3 +331,51 @@ make results        # about 15 minutes on two cores; the benchmark sweep is nine
 | the four charts in `results/figures/` | `scripts/report.py` |
 
 The physics and equivalence results repeat exactly. The timings will not.
+
+## Layout
+
+```text
+legacy/lbm_legacy.c     the baseline
+solver/
+  d2q9.h                constants and the collision template
+  lattice.h/.cpp        storage, halo, boundary links, the step loop
+  kernel_body.h         the row loop all kernels share
+  kernels_scalar.cpp    two-pass and fused, built with vectorization off
+  kernels_auto.cpp      the two compiler-vectorized variants
+  kernels_avx2.cpp  kernels_avx512.cpp  simd_rows.h
+  kernel_table.cpp      which kernels this CPU can run
+  main.cpp              lbm run | kernels | stream
+  test_solver.cpp       unit tests
+cuda/                   the unrun port and what would have to be checked
+pylbm/                  cases, file formats, NumPy reference, runner, validation data, SQL wrapper
+fieldtool/              Rust: stats, diff, png
+sweep/                  Go: benchmark runner
+sql/bench.sql           medians, ladder, scaling, best
+experiments/  scripts/  tests/  docs/  results/
+```
+
+About 3,200 lines of code and tests.
+
+## Testing
+
+| Suite | Tests | Covers |
+|---|---|---|
+| C++ (`build/test_solver`) | 13 | conservation in the collision, equilibrium is a fixed point, all kernels bit-identical over 63 kernel, thread and size combinations, mass in a closed box, rest stays rest, seamless periodic wrap, link counts, moving wall, bad files |
+| Rust (`cargo test`) | 11 | file parsing and damaged files, vorticity of rotation and shear, CRC-32 and Adler-32 check values, PNG structure and block splitting, colour scales, picture orientation |
+| Go (`go test`) | 6 | round-robin order, tags, failures and timeouts recorded, plan validation, medians |
+| Python (`pytest`) | 28 | lattice constants, cases, file round trips, the NumPy solver's conservation and decay rate, every kernel against NumPy on four cases, single precision, error reporting, the field tool (including decoding its PNG), the sweep runner, the SQL on known records, channel and cavity checks |
+| **Total** | **58** | |
+
+## References
+
+* U. Ghia, K. N. Ghia, C. T. Shin, "High-Re solutions for incompressible flow using the Navier-Stokes
+  equations and a multigrid method", Journal of Computational Physics 48, 1982.
+* T. Krüger et al., "The Lattice Boltzmann Method: Principles and Practice", Springer, 2017.
+* P. L. Bhatnagar, E. P. Gross, M. Krook, "A model for collision processes in gases", Physical Review
+  94, 1954.
+* G. Wellein, T. Zeiser, G. Hager, S. Donath, "On the single processor performance of simple lattice
+  Boltzmann kernels", Computers and Fluids 35, 2006.
+* S. Williams, A. Waterman, D. Patterson, "Roofline: an insightful visual performance model for
+  multicore architectures", Communications of the ACM 52, 2009.
+* J. D. McCalpin, "Memory bandwidth and machine balance in current high performance computers", 1995
+  (STREAM).
