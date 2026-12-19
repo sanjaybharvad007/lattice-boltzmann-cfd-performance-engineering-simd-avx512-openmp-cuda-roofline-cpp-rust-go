@@ -47,3 +47,29 @@ Two changes were needed before the compiler vectorized across nodes, and neither
    access pattern".
 
 `-fopt-info-vec-optimized` and `-fopt-info-vec-missed` are how this was found.
+
+## The memory bound
+
+For grids that do not fit in cache, a step has to move every population through memory. With two copies
+of the lattice, per node:
+
+* 9 values are read;
+* 9 values are written;
+* with ordinary stores the 9 destination lines are first read into cache ("read for ownership").
+
+So 27 values per update with ordinary stores and 18 with streaming stores: 216 or 144 bytes in double
+precision, half that in single. If the machine moves B bytes per second, no kernel can exceed
+B / 216 (or B / 144) updates per second.
+
+B is measured by `lbm stream` as a copy with explicit streaming stores, where exactly 16 bytes move per
+element. The usual STREAM "copy" and "triad" figures are also printed; they came out about 40% lower on
+this machine, because they do not count the read for ownership their stores cause. Using them as B
+gave "bounds" that the kernels then exceeded, which is how the miscounting was noticed.
+
+## Caveats on every number
+
+* A shared virtual machine with two cores. Run-to-run spread was often 10% to 30%; each configuration
+  was run five times and the median is reported, with the spread next to it in the results file.
+* The machine reports a 504 MiB shared level-3 cache. The largest grid (2048 x 2048, 604 MB for the two
+  copies in double precision) is only just beyond it.
+* Two threads is all there was. Nothing here says anything about scaling to many cores or sockets.
