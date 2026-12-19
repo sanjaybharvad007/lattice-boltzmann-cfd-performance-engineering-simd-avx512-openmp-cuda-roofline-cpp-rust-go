@@ -29,3 +29,10 @@ here stay below 0.1). `tau` must be above 1/2.
 
 A body force g (used to drive channel flow) is added after collision: `f_i += 3 w_i c_i.g`. This is the
 simplest forcing scheme and it is first-order; the validation shows what that costs.
+
+## Walls
+
+A solid node reflects: a population that would stream into a wall comes back along the opposite
+direction ("halfway bounce-back": the wall is effectively halfway between the last fluid node and the
+first solid node). If the wall moves with velocity u_w, the reflected population gains
+`6 w_i c_i.u_w`. That is how the lid of the cavity drives the flow.
