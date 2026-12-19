@@ -41,3 +41,51 @@ def plan() -> dict:
 def bound(bandwidth_gb: float, bytes_per_update: float) -> float:
     """Million updates per second if memory traffic were the only cost."""
     return bandwidth_gb * 1e9 / bytes_per_update / 1e6
+
+
+def main(reuse: bool) -> None:
+    records_path = ARTIFACTS / "sweep" / "bench.jsonl"
+    if reuse and records_path.exists():
+        # `--reuse`: analyse the records of the last sweep again without running it (about nine minutes).
+        records = [json.loads(line) for line in records_path.read_text().splitlines()]
+    else:
+        records = runner.sweep(plan(), ARTIFACTS / "sweep", timeout="900s")
+    failed = [r["label"] for r in records if not r["ok"]]
+    bench = Benchmarks(ARTIFACTS / "sweep" / "bench.jsonl")
+    ladder, scaling, best = bench.query("ladder"), bench.query("scaling"), bench.query("best")
+
+    # Bandwidth is a capacity, and this machine is shared: take the best of three measurements.
+    streams = {}
+    for t in (1, 2):
+        tries = [runner.bandwidth(threads=t, megabytes=1536) for _ in range(3)]
+        streams[t] = max(tries, key=lambda r: r["stream_copy_gb_per_s"])
+        streams[t]["stream_copy_gb_per_s_all_tries"] = [r["stream_copy_gb_per_s"] for r in tries]
+    largest = SIZES[-1]
+    at_largest = {(r["kernel"], r["precision"], r["threads"]): r["mlups"] for r in ladder if r["nx"] == largest}
+    # Bytes moved per node update with two copies of the lattice: 9 populations read, 9 written, and for an
+    # ordinary store the 9 destination cache lines are read first (read for ownership).
+    roofline = []
+    # Double precision only: in single precision the largest grid's two copies (302 MB) fit in the 504 MiB
+    # level-3 cache this machine reports, so memory traffic is not what limits it.
+    for precision, size in (("double", 8),):
+        for threads in (1, 2):
+            gb = streams[threads]["stream_copy_gb_per_s"]
+            for kernel, traffic in (("avx512", 27 * size), ("avx512-nt", 18 * size)):
+                measured = at_largest.get((kernel, precision, threads))
+                if measured is None:
+                    continue
+                limit = bound(gb, traffic)
+                roofline.append({"kernel": kernel, "precision": precision, "threads": threads, "bytes_per_update": traffic,
+                                 "bandwidth_gb_per_s": gb, "bound_mlups": round(limit, 1), "measured_mlups": measured,
+                                 "fraction_of_bound": round(measured / limit, 2)})
+    save("performance", {"sizes": SIZES, "repeats": REPEATS, "executions": len(records), "failed": failed, "bandwidth": streams,
+                         "ladder": ladder, "scaling": scaling, "best": best, "roofline_at_largest_grid": roofline})
+    for row in ladder:
+        if row["nx"] in (128, largest):
+            print(row)
+    for row in roofline:
+        print(row)
+
+
+if __name__ == "__main__":
+    main(reuse="--reuse" in sys.argv)
