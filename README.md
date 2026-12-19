@@ -232,3 +232,32 @@ Half the bytes per node gives about twice the speed wherever memory is the limit
 In double precision the error falls four-fold per doubling, as a second-order method should. In single
 precision it stops improving at 64 points and gets worse: finer grids mean smaller velocities and more
 steps, and round-off accumulates. Mass, conserved to 12 digits in double precision, drifts.
+
+### 7. The physics checks
+
+* **Vortex decay**: table above; the same four-fold convergence at a viscosity of 0.1.
+* **Channel flow** against the exact parabola, largest error as a fraction of the peak:
+
+  | Relaxation time | 8 cells | 16 | 32 | 64 |
+  |---|---|---|---|---|
+  | 0.6 | 1.5% | 0.37% | 0.09% | 0.02% |
+  | 0.8 | 0.83% | 0.20% | 0.05% | 0.01% |
+  | 1.0 | 0.53% | 0.13% | 0.03% | 0.01% |
+  | 1.5 | 6.9% | 1.7% | 0.42% | 0.11% |
+
+  Second order again, with an error that depends on the relaxation time: a known property of this
+  collision model with this wall treatment, and a reason not to run it at a relaxation time of 1.5 on
+  a coarse grid.
+* **Lid-driven cavity** against the centre-line velocities of Ghia, Ghia and Shin:
+
+  ![Cavity centre-line profile](results/figures/cavity_profile.png)
+
+  | Cells across | Largest difference (fraction of lid speed) | Minimum velocity (Ghia: -0.2109) |
+  |---|---|---|
+  | 64 | 0.0061 | -0.2079 |
+  | 128 | 0.0052 | -0.2108 |
+  | 256 | 0.0050 | -0.2123 |
+
+  The difference stops shrinking at half a percent. Part of that is the comparison itself: the
+  reference values are given to five digits at 17 heights and I interpolate between my nodes; part is
+  that this solver is weakly compressible and the reference is not.
