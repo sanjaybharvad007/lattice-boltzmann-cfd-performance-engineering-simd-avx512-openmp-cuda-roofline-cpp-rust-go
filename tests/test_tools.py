@@ -68,3 +68,50 @@ def test_the_sweep_runner_collects_one_record_per_execution(cavity, tmp_path):
     assert [r["ok"] for r in records] == [True, True, True, False] * 2
     assert all(r["case"] == "cavity" and r["mlups"] > 0 for r in records if r["ok"])
     assert "cannot open" in records[3]["error"]
+
+
+def test_the_queries_summarise_a_known_set_of_records(tmp_path):
+    rows = []
+    for kernel, threads, values in (("legacy", 1, [10, 12, 11]), ("fused", 1, [40, 44, 42]), ("fused", 2, [80, 76, 84]), ("avx512", 1, [150, 160, 155]),
+                                    ("avx512", 2, [200, 210, 190])):
+        for repeat, mlups in enumerate(values):
+            rows.append({"label": f"{kernel}/{threads}", "kernel": kernel, "precision": "double", "nx": 256, "ny": 256, "threads": threads,
+                         "mlups": mlups, "seconds": 1.0, "repeat": repeat, "ok": True})
+    rows.append({"label": "bad", "kernel": "fused", "precision": "double", "nx": 256, "ny": 256, "threads": 1, "mlups": 9999, "seconds": 1, "repeat": 9, "ok": False})
+    path = tmp_path / "bench.jsonl"
+    path.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    bench = Benchmarks(path)
+    assert list(statements()) == ["load", "medians", "ladder", "scaling", "best"]
+    ladder = {(r["kernel"], r["threads"]): r for r in bench.query("ladder")}
+    assert ladder[("fused", 1)]["mlups"] == 42 and ladder[("fused", 1)]["speedup_over_legacy"] == 3.82, "a failed run must not count"
+    assert ladder[("avx512", 2)]["speedup_over_legacy"] == 18.18 and ladder[("legacy", 1)]["speedup_over_legacy"] == 1.0
+    assert ladder[("fused", 1)]["spread"] == pytest.approx(4 / 42, abs=1e-3)
+    scaling = {r["kernel"]: r["efficiency"] for r in bench.query("scaling")}
+    assert scaling == {"fused": 0.95, "avx512": 0.65}
+    assert bench.query("best") == [{"nx": 256, "kernel": "avx512", "precision": "double", "threads": 2, "mlups": 200.0}]
+
+
+def test_channel_flow_matches_the_parabola(tmp_path):
+    case = cases.channel(4, 22, 0.1, u_max=0.02)
+    _, field = runner.solve(case.write(tmp_path / "c.case"), tmp_path / "c.field", steps=20000, kernel="auto")
+    y, measured, shape = validate.channel_profile(field, case.gx)
+    exact = shape * case.gx / (2 * 0.1)
+    assert np.abs(measured - exact).max() / exact.max() < 5e-3
+    assert measured.argmax() in (9, 10)
+
+
+def test_the_cavity_matches_ghia_at_low_resolution(tmp_path):
+    """66 nodes is coarse; the full comparison at 130 is an experiment. This guards against gross errors."""
+    case = cases.cavity(66, 100)
+    _, field = runner.solve(case.write(tmp_path / "c.case"), tmp_path / "c.field", steps=20000, kernel="auto", threads=2)
+    result = validate.compare_with_ghia(field, 0.1)
+    assert result["max_abs_difference"] < 0.02
+    assert result["minimum_u"] == pytest.approx(-0.2109, abs=0.01)
+    assert len(validate.GHIA_RE100_Y) == len(validate.GHIA_RE100_U) == 17
+
+
+def test_the_viscosity_fit_recovers_a_known_decay():
+    n, nu, every = 64, 0.013, 50
+    k = 2 * np.pi / n
+    energy = [3.0 * np.exp(-4 * nu * k * k * every * i) for i in range(12)]
+    assert validate.fitted_viscosity(energy, every, n) == pytest.approx(nu, rel=1e-12)
