@@ -38,3 +38,48 @@ def test_every_kernel_reproduces_the_numpy_reference_exactly(name, references, t
             report, field = runner.solve(path, tmp_path / "out.field", steps=steps, kernel=kernel, threads=threads)
             assert field.max_difference(expected) == 0.0, (kernel, threads)
             assert report["steps"] == steps and report["kernel"] == kernel
+
+
+@pytest.mark.parametrize("name", list(CASES))
+def test_the_legacy_code_agrees_to_rounding(name, references, tmp_path):
+    path, steps, expected = references[name]
+    _, field = runner.solve(path, tmp_path / "out.field", steps=steps, kernel="legacy")
+    assert 0 <= field.max_difference(expected) < 1e-15
+
+
+def test_single_precision_follows_double_to_about_six_digits(references, tmp_path):
+    path, steps, expected = references["cavity"]
+    for kernel in runner.kernels():
+        report, field = runner.solve(path, tmp_path / "out.field", steps=steps, kernel=kernel, single=True)
+        assert report["precision"] == "float"
+        assert 1e-9 < field.max_difference(expected) < 2e-5, kernel
+
+
+def test_the_report_carries_timing_mass_and_energy(references):
+    path, _, _ = references["vortex"]
+    report, field = runner.solve(path, steps=100, kernel="fused", energy_every=25)
+    assert field is None
+    assert report["mlups"] > 1 and report["seconds"] > 0 and report["nx"] == 50
+    assert report["mass_after"] == pytest.approx(report["mass_before"], rel=1e-13)
+    energy = report["energy"]
+    assert len(energy) == 5 and all(a > b for a, b in zip(energy, energy[1:])), "a decaying vortex loses energy at every sample"
+
+
+def test_errors_are_reported_not_ignored(references, tmp_path):
+    path, _, _ = references["vortex"]
+    with pytest.raises(SolverError, match="no kernel named"):
+        runner.solve(path, kernel="warp-drive")
+    with pytest.raises(SolverError, match="cannot open"):
+        runner.solve(tmp_path / "missing.case")
+    bad = tmp_path / "bad.case"
+    bad.write_bytes(b"LBMCASE1 4 4 0.4 0 0\n")
+    with pytest.raises(SolverError, match="above 0.5"):
+        runner.solve(bad)
+    with pytest.raises(SolverError):
+        runner.solve(bad, kernel="legacy")
+
+
+def test_memory_bandwidth_is_measured_and_plausible():
+    report = runner.bandwidth(threads=1, megabytes=96)
+    assert 0.5 < report["copy_gb_per_s"] < 500 and 0.5 < report["triad_gb_per_s"] < 500
+    assert report["check"] == 3.5, "the arrays must hold what the last pass wrote"
